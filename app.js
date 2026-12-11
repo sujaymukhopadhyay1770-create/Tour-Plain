@@ -70,7 +70,7 @@ SY.start=async()=>{if(!SY.on()||SY.fdb)return;SY.err="সংযোগ হচ্�
   const app=A.initializeApp(SY.cfg.fb,"tour-"+SY.cfg.code.slice(0,6));let fdb;
   try{fdb=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fdb=F.getFirestore(app)}
   SY.F=F;SY.fdb=fdb;SY.err="";
-  SY.unsub=F.onSnapshot(F.collection(fdb,"families",SY.cfg.code,"items"),snap=>{
+  SY.unsub=F.onSnapshot(F.collection(fdb,"families",SY.cfg.code,"items"),{includeMetadataChanges:true},snap=>{
    for(const c of snap.docChanges()){if(c.type==="removed")continue;const d=c.doc.data(),k=c.doc.id;SY.remote.set(k,{u:d.u,f:d.f||0,del:!!d.del});SY.applying=SY.applying.then(()=>SY.apply(k,d)).catch(e=>console.warn(e))}
    if(!snap.metadata.fromCache){SY.last=Date.now();if(!SY.ready){SY.ready=true;SY.applying.then(SY.flush)}}
    SY.err="";renderSyncUI()},e=>{SY.err=/permission/i.test(String(e&&e.code||e))?"Firebase-এর Rules ঠিক নেই — নির্দেশ দেখে Rules বসান":"সিঙ্কে সমস্যা: "+String(e&&e.message||e).slice(0,100);renderSyncUI()});
