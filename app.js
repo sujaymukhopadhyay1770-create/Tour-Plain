@@ -19,13 +19,68 @@ const dWeek=s=>{const d=pd(s);return d?fW.format(d):""};
 const first=s=>{s=String(s||"?");try{return [...new Intl.Segmenter("bn",{granularity:"grapheme"}).segment(s)][0].segment}catch(e){return [...s][0]}};
 
 /* ===== ফোনের ভেতরের ভান্ডার (IndexedDB) ===== */
+const SYNCABLE=/^(tour|exp|mark|story|set|doc|photo):/;
 const store={db:null,
  open(){return new Promise((res,rej)=>{const r=indexedDB.open("tour-app",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv",{keyPath:"k"});r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
  tx(mode){return this.db.transaction("kv",mode).objectStore("kv")},
- put(k,v){return new Promise((res,rej)=>{const q=this.tx("readwrite").put({k,v});q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})},
- del(k){return new Promise((res,rej)=>{const q=this.tx("readwrite").delete(k);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})},
- prefix(p){return new Promise((res,rej)=>{const q=this.tx("readonly").getAll(IDBKeyRange.bound(p,p+"￿"));q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})},
- delPrefix(p){return new Promise((res,rej)=>{const q=this.tx("readwrite").delete(IDBKeyRange.bound(p,p+"￿"));q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})}};
+ raw(k,v){return new Promise((res,rej)=>{const q=this.tx("readwrite").put({k,v});q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})},
+ rawDel(k){return new Promise((res,rej)=>{const q=this.tx("readwrite").delete(k);q.onsuccess=()=>res();q.onerror=()=>rej(q.error)})},
+ get(k){return new Promise((res,rej)=>{const q=this.tx("readonly").get(k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>rej(q.error)})},
+ async put(k,v,o={}){const sy=SYNCABLE.test(k);if(sy&&!o.remote)v={...v,_u:o.u||Date.now()};await this.raw(k,v);if(sy&&!o.remote)SY.queue(k)},
+ async del(k,o={}){await this.rawDel(k);if(SYNCABLE.test(k)&&!o.remote)SY.queue(k)},
+ prefix(p){return new Promise((res,rej)=>{const q=this.tx("readonly").getAll(IDBKeyRange.bound(p,p+"￿"));q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}};
+
+/* ===== কম্পিউটার ও মোবাইলে সিঙ্ক (Firebase Firestore) ===== */
+const FBV="12.10.0",SK="tourapp-sync";
+const SY={cfg:null,F:null,fdb:null,ready:false,remote:new Map(),flushing:false,timer:null,err:"",pending:0,last:0,unsub:null,dev:"",touched:new Set(),rt:null,applying:Promise.resolve()};
+try{SY.cfg=JSON.parse(localStorage.getItem(SK)||"null")}catch(e){}
+try{SY.dev=localStorage.getItem("tourapp-dev")||uid();localStorage.setItem("tourapp-dev",SY.dev)}catch(e){SY.dev=uid()}
+const CHUNK=700000;
+const b64of=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]||"");r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+function blobOf(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:type||"application/octet-stream"})}
+SY.on=()=>!!(SY.cfg&&SY.cfg.code&&SY.cfg.fb);
+SY.ref=(c,id)=>SY.F.doc(SY.fdb,"families",SY.cfg.code,c,id);
+SY.queue=k=>{if(!SY.on())return;store.raw("out:"+k,{k,t:Date.now()}).then(SY.kick).catch(()=>{})};
+SY.kick=()=>{if(SY.timer)return;SY.timer=setTimeout(()=>{SY.timer=null;SY.flush()},500)};
+SY.flush=async()=>{if(!SY.fdb||!SY.ready||SY.flushing)return;SY.flushing=true;
+ try{const outs=await store.prefix("out:");SY.pending=outs.length;renderSyncUI();
+  for(const r of outs){const k=r.v.k,loc=await store.get(k),rm=SY.remote.get(k);const lu=loc?(loc.v._u||0):r.v.t;
+   if(!(rm&&rm.u>=lu)){if(loc)await SY.pushItem(k,loc.v);else await SY.pushDel(k,lu)}
+   const now=await store.get("out:"+k);if(now&&now.v.t===r.v.t)await store.rawDel("out:"+k);
+   SY.pending=Math.max(0,SY.pending-1);SY.last=Date.now();renderSyncUI()}
+  SY.err=""}catch(e){SY.err="পাঠানো যায়নি — নেট এলে আবার চেষ্টা হবে";console.warn(e)}
+ finally{SY.flushing=false;renderSyncUI();store.prefix("out:").then(o=>{if(o.length&&!SY.err)SY.kick()}).catch(()=>{})}};
+SY.pushItem=async(k,v)=>{const F=SY.F,{blob,...rest}=v;let f=0,ft="";
+ if(blob){const b=await b64of(blob);f=Math.max(1,Math.ceil(b.length/CHUNK));ft=blob.type||"";for(let i=0;i<f;i++)await F.setDoc(SY.ref("files",k+"~"+i),{d:b.slice(i*CHUNK,(i+1)*CHUNK)})}
+ const old=SY.remote.get(k);if(old&&old.f>f)for(let i=f;i<old.f;i++)await F.deleteDoc(SY.ref("files",k+"~"+i)).catch(()=>{});
+ const u=v._u||Date.now();await F.setDoc(SY.ref("items",k),{j:JSON.stringify(rest),u,f,ft,dev:SY.dev,del:false});SY.remote.set(k,{u,f})};
+SY.pushDel=async(k,u)=>{const F=SY.F,old=SY.remote.get(k);u=Math.max(u||0,Date.now());
+ await F.setDoc(SY.ref("items",k),{j:"",u,f:0,ft:"",dev:SY.dev,del:true});SY.remote.set(k,{u,f:0,del:true});
+ if(old&&old.f)for(let i=0;i<old.f;i++)await F.deleteDoc(SY.ref("files",k+"~"+i)).catch(()=>{})};
+SY.apply=async(k,d)=>{if(!SYNCABLE.test(k)||typeof d.u!=="number")return;
+ const loc=await store.get(k),lu=loc?(loc.v._u||0):0;if(d.u<=lu)return;
+ if(!loc){const out=await store.get("out:"+k);if(out&&out.v.t>=d.u)return}
+ if(d.del){if(loc){await store.del(k,{remote:true});SY.touch(k)}return}
+ let v;try{v=JSON.parse(d.j)}catch(e){return}
+ if(d.f>0){let b="";for(let i=0;i<d.f;i++){const s=await SY.F.getDoc(SY.ref("files",k+"~"+i));if(!s.exists())return;b+=s.data().d||""}v.blob=blobOf(b,d.ft)}else if("blob" in v)v.blob=null;
+ v._u=d.u;await store.put(k,v,{remote:true});SY.touch(k)};
+SY.touch=k=>{const m=/^tour:(.+)$/.exec(k)||/^set:(.+)$/.exec(k)||/^[a-z]+:([^:]+):/.exec(k);if(m)SY.touched.add(m[1]);clearTimeout(SY.rt);SY.rt=setTimeout(refreshFromSync,400)};
+SY.start=async()=>{if(!SY.on()||SY.fdb)return;SY.err="সংযোগ হচ্ছে…";renderSyncUI();
+ try{const A=await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`);const F=await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore.js`);
+  const app=A.initializeApp(SY.cfg.fb,"tour-"+SY.cfg.code.slice(0,6));let fdb;
+  try{fdb=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){fdb=F.getFirestore(app)}
+  SY.F=F;SY.fdb=fdb;SY.err="";
+  SY.unsub=F.onSnapshot(F.collection(fdb,"families",SY.cfg.code,"items"),snap=>{
+   for(const c of snap.docChanges()){if(c.type==="removed")continue;const d=c.doc.data(),k=c.doc.id;SY.remote.set(k,{u:d.u,f:d.f||0,del:!!d.del});SY.applying=SY.applying.then(()=>SY.apply(k,d)).catch(e=>console.warn(e))}
+   if(!snap.metadata.fromCache){SY.last=Date.now();if(!SY.ready){SY.ready=true;SY.applying.then(SY.flush)}}
+   SY.err="";renderSyncUI()},e=>{SY.err=/permission/i.test(String(e&&e.code||e))?"Firebase-এর Rules ঠিক নেই — নির্দেশ দেখে Rules বসান":"সিঙ্কে সমস্যা: "+String(e&&e.message||e).slice(0,100);renderSyncUI()});
+ }catch(e){SY.err="Firebase চালু করা গেল না — কনফিগ ঠিক আছে কিনা দেখুন, আর প্রথমবার নেট চালু রাখুন";console.warn(e);renderSyncUI()}};
+window.addEventListener("online",()=>SY.kick());
+async function refreshFromSync(){const ts=await store.prefix("tour:");S.tours=new Map(ts.map(r=>[r.k.slice(5),r.v]));
+ const hit=SY.touched.has(S.tid);SY.touched.clear();
+ if(S.tid&&!S.tours.has(S.tid)){S.tid=null;await loadTours();return}
+ if(!S.tid&&S.tours.size){await loadTours();return}
+ if(hit){await loadTourData(S.tid);renderTour();refreshSheet()}else{renderHead();renderTours()}}
 
 const S={tours:new Map(),tid:null,exp:new Map(),photos:new Map(),marks:new Set(),stories:new Map(),docs:new Map(),set:{people:0,budget:0}};
 const urls=new Map();
@@ -418,16 +473,17 @@ $("#dvZoom").onclick=()=>{const z=$("#dv").classList.toggle("zoom");$("#dvZoom")
 /* ===== টুর বদলানো ===== */
 function renderTour(){renderHead();renderTours();renderProgram();renderPlaces();fillSelects();fillDocForm();renderDocs();renderExp();renderPhotos();renderMarks();renderAISettings()}
 async function selectTour(tid){if(!S.tours.has(tid))return;
- urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();durls.forEach(u=>URL.revokeObjectURL(u));durls.clear();
  S.tid=tid;try{localStorage.setItem(LK,tid)}catch(e){}
+ await loadTourData(tid);editId=null;phFilter="all";resetForm();resetDoc();renderTour()}
+async function loadTourData(tid){
+ urls.forEach(u=>URL.revokeObjectURL(u));urls.clear();durls.forEach(u=>URL.revokeObjectURL(u));durls.clear();
  const [ex,ph,mk,stv,dc,st]=await Promise.all(["exp","photo","mark","story","doc"].map(k=>store.prefix(k+":"+tid+":")).concat([store.prefix("set:"+tid)]));
  const id=r=>r.k.slice(r.k.lastIndexOf(":")+1);
  S.exp=new Map(ex.map(r=>[r.v.id,r.v]));S.photos=new Map(ph.map(r=>[r.v.id,r.v]));S.marks=new Set(mk.map(id));
- S.stories=new Map(stv.map(r=>[id(r),r.v]));S.docs=new Map(dc.map(r=>[r.v.id,r.v]));const s=st.find(r=>r.k==="set:"+tid);S.set=s?{people:s.v.people||0,budget:s.v.budget||0}:{people:0,budget:0};
- editId=null;phFilter="all";resetForm();resetDoc();renderTour()}
+ S.stories=new Map(stv.map(r=>[id(r),r.v]));S.docs=new Map(dc.map(r=>[r.v.id,r.v]));const s=st.find(r=>r.k==="set:"+tid);S.set=s?{people:s.v.people||0,budget:s.v.budget||0}:{people:0,budget:0}}
 async function deleteTour(tid){const t=S.tours.get(tid);if(!t)return;
  if(!await ask(`“${str(t.title,80)}” টুরটা মুছে ফেলবেন? এর প্ল্যান, খরচ আর ছবি সব মুছে যাবে।`))return;
- try{for(const k of ["exp","photo","mark","story","doc"])await store.delPrefix(k+":"+tid+":");await store.del("set:"+tid);await store.del("tour:"+tid);
+ try{for(const k of ["exp","photo","mark","story","doc"])for(const r of await store.prefix(k+":"+tid+":"))await store.del(r.k);await store.del("set:"+tid);await store.del("tour:"+tid);
   S.tours.delete(tid);if(S.tid===tid){S.tid=null;S.exp=new Map();S.photos=new Map();S.marks=new Set();S.stories=new Map();S.docs=new Map();try{localStorage.removeItem(LK)}catch(e){}}
   renderTour();toast("টুর মুছে ফেলা হয়েছে")}catch(e){toast("মোছা যায়নি")}}
 
@@ -436,7 +492,7 @@ const b2u=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r
 $("#bExp").onclick=async()=>{const all=[];for(const p of ["tour:","exp:","mark:","story:","set:"])all.push(...await store.prefix(p));
  for(const r of await store.prefix("doc:")){const v={...r.v};if(v.blob){try{v.blob=await b2u(v.blob)}catch(e){v.blob=null}}all.push({k:r.k,v})}
  const blob=new Blob([JSON.stringify({app:"tour-app",v:1,at:new Date().toISOString(),data:all})],{type:"application/json"});
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tour-app-backup-"+todayId+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("ব্যাকআপ ফাইল নামানো হয়েছে")};
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tour-app-backup-"+todayId+".json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("ব্যাকআপ ফাইল নামানো হয়েছে");try{localStorage.setItem("tourapp-lastbackup",String(Date.now()))}catch(e){}showSync()};
 $("#bImp").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
  try{const j=JSON.parse(await f.text());if(!j||j.app!=="tour-app"||!Array.isArray(j.data))throw 0;
   if(!await ask(`ব্যাকআপ থেকে ${bn(j.data.filter(r=>String(r.k).startsWith("tour:")).length)}টি টুর ফেরত আনবেন? একই টুর থাকলে ব্যাকআপের তথ্য দিয়ে বদলে যাবে।`))return;
@@ -444,6 +500,51 @@ $("#bImp").addEventListener("change",async e=>{const f=e.target.files[0];e.targe
    if(/^(tour|exp|mark|story|set):/.test(r.k))await store.put(r.k,r.v);
    else if(/^doc:/.test(r.k)&&r.v){const v={...r.v};if(typeof v.blob==="string"&&v.blob.startsWith("data:")){try{v.blob=await (await fetch(v.blob)).blob()}catch(e){v.blob=null}}else v.blob=null;await store.put(r.k,v)}}
   await loadTours();toast("ব্যাকআপ থেকে ফেরত আনা হয়েছে")}catch(err){toast("এই ফাইলটা TOUR App-এর ব্যাকআপ নয়")}});
+
+/* ===== সিঙ্কের সেটিং ===== */
+const RULES_TXT=`rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /families/{code}/{rest=**} {
+      allow read, write: if code.size() >= 20;
+    }
+  }
+}`;
+function parseFb(txt){const o={};String(txt||"").replace(/(\w+)\s*:\s*["']([^"']+)["']/g,(m,k,v)=>{o[k]=v});return o.apiKey&&o.projectId?{apiKey:o.apiKey,authDomain:o.authDomain||o.projectId+".firebaseapp.com",projectId:o.projectId,storageBucket:o.storageBucket||"",messagingSenderId:o.messagingSenderId||"",appId:o.appId||""}:null}
+const normCode=c=>String(c||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+const showCode=c=>c.replace(/(.{4})(?=.)/g,"$1-");
+function newCode(){const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",r=new Uint32Array(24);crypto.getRandomValues(r);return [...r].map(x=>A[x%A.length]).join("")}
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/")))));
+function renderSyncUI(){const on=SY.on();$("#syOff").hidden=on;$("#syOn").hidden=!on;
+ $("#syState").innerHTML=on?(SY.err?'<span style="color:#c62828">সমস্যা</span>':'<span class="ok">✓ চালু</span>'):"(বন্ধ)";
+ if(on){$("#syShow").textContent=showCode(SY.cfg.code);$("#syProj").textContent=SY.cfg.fb.projectId;
+  $("#syStat").textContent=SY.err||(SY.pending?`${bn(SY.pending)}টি বদল পাঠানো বাকি (নেট এলে চলে যাবে)`:SY.ready?"সব আপডেট আছে"+(SY.last?" · শেষ সিঙ্ক "+new Date(SY.last).toLocaleTimeString("bn-IN",{hour:"numeric",minute:"2-digit"}):""):"অনলাইনের তথ্যের অপেক্ষা…")}
+ showSync()}
+async function enableSync(fb,code){SY.cfg={fb,code};try{localStorage.setItem(SK,JSON.stringify(SY.cfg))}catch(e){}
+ for(const p of ["tour:","exp:","mark:","story:","set:","doc:","photo:"])for(const r of await store.prefix(p))await store.raw("out:"+r.k,{k:r.k,t:r.v._u||1});
+ renderSyncUI();SY.start()}
+$("#syNew").onclick=async()=>{const fb=parseFb($("#syCfg").value);if(!fb){toast("Firebase কনফিগ ঠিকমতো পেস্ট করুন (apiKey আর projectId থাকতে হবে)");$("#syCfg").focus();return}
+ await enableSync(fb,newCode());toast("সিঙ্ক চালু হয়েছে। এবার অন্য ডিভাইসের জন্য লিংক কপি করুন।")};
+$("#syJoin").onclick=async()=>{const fb=parseFb($("#syCfg").value),code=normCode($("#syCode").value);
+ if(!fb){toast("একই Firebase কনফিগ এখানেও পেস্ট করুন");$("#syCfg").focus();return}if(code.length<20){toast("সিঙ্ক কোড পুরোটা লিখুন");$("#syCode").focus();return}
+ await enableSync(fb,code);toast("যুক্ত হয়েছে — অনলাইনের তথ্য চলে আসছে")};
+$("#syLink").onclick=async()=>{if(!SY.on())return;const o={fb:SY.cfg.fb,code:SY.cfg.code};if(hasAI()&&$("#syWithAI").checked)o.ai=AIC;
+ const url=location.origin+location.pathname+"#join="+enc(o);
+ if(navigator.share){try{await navigator.share({title:"TOUR App সিঙ্ক লিংক",text:"এই লিংক অন্য ডিভাইসে খুলুন:",url});return}catch(e){if(e&&e.name==="AbortError")return}}
+ try{await navigator.clipboard.writeText(url);toast("লিংক কপি হয়েছে — অন্য ডিভাইসে পাঠিয়ে খুলুন")}catch(e){toast("কপি করা গেল না")}};
+$("#syCopyRules").onclick=async()=>{try{await navigator.clipboard.writeText(RULES_TXT);toast("Rules কপি হয়েছে")}catch(e){toast("কপি করা গেল না")}};
+$("#syStop").onclick=async()=>{if(!await ask("এই ডিভাইসে সিঙ্ক বন্ধ করবেন? এখানকার তথ্য থেকে যাবে, শুধু আর আপডেট হবে না।"))return;
+ try{SY.unsub&&SY.unsub()}catch(e){}SY.cfg=null;SY.fdb=null;SY.ready=false;SY.remote.clear();try{localStorage.removeItem(SK)}catch(e){}
+ for(const r of await store.prefix("out:"))await store.rawDel(r.k);renderSyncUI();toast("সিঙ্ক বন্ধ করা হয়েছে")};
+async function checkJoin(){const h=location.hash;if(!h.startsWith("#join="))return;history.replaceState(null,"",location.pathname+location.search);
+ let o;try{o=dec(h.slice(6))}catch(e){toast("সিঙ্ক লিংকটা ঠিক নেই");return}
+ if(!o||!o.fb||normCode(o.code).length<20){toast("সিঙ্ক লিংকটা ঠিক নেই");return}
+ if(SY.on()&&SY.cfg.code===normCode(o.code)){toast("এই ডিভাইস আগেই যুক্ত আছে");return}
+ if(!await ask("এই ডিভাইসকে TOUR App সিঙ্কে যুক্ত করবেন? এরপর কম্পিউটার আর মোবাইলে একই তথ্য থাকবে।"))return;
+ if(o.ai&&o.ai.key&&!hasAI()){AIC={prov:o.ai.prov||"gemini",key:o.ai.key,model:o.ai.model||""};try{localStorage.setItem(KK,JSON.stringify(AIC))}catch(e){}renderAISettings()}
+ await enableSync(o.fb,normCode(o.code));toast("যুক্ত হয়েছে — অনলাইনের তথ্য চলে আসছে")}
+$("#syCfgHelp").textContent=RULES_TXT;
 
 /* ===== routing ===== */
 const VIEWS=["tours","program","places","docs","expense","photos"];
@@ -453,6 +554,11 @@ function route(){let v=location.hash.slice(1);if(!VIEWS.includes(v))v=T()?"progr
  if($("#sheet").classList.contains("on"))closeSheet();window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 
+function showSync(){let lb=0;try{lb=+localStorage.getItem("tourapp-lastbackup")||0}catch(e){}
+ const has=S.tours.size>0,dd=lb?Math.floor((Date.now()-lb)/864e5):-1;
+ let t=SY.on()?(SY.err?"সিঙ্ক: "+SY.err:SY.pending?`সিঙ্ক চালু · ${bn(SY.pending)}টি বদল পাঠানো বাকি`:SY.ready?"সিঙ্ক চালু ✓ — কম্পিউটার ও মোবাইলে একই তথ্য":"সিঙ্ক চালু · নেট এলে আপডেট হবে"):"সব তথ্য এই ফোনেই রাখা আছে";
+ if(has&&!SY.on())t+=dd<0?" · এখনও ব্যাকআপ নেওয়া হয়নি — “টুর” পাতার নিচে “ব্যাকআপ নামান”":dd>=7?` · শেষ ব্যাকআপ ${bn(dd)} দিন আগে — নতুন ব্যাকআপ নিন`:dd===0?" · আজ ব্যাকআপ নেওয়া হয়েছে":` · শেষ ব্যাকআপ ${bn(dd)} দিন আগে`;
+ if(!hasAI())t+=" · AI চালাতে AI সেটিং-এ key বসান";$("#sync").textContent=t}
 let persisted=false;async function askPersist(){if(persisted)return;persisted=true;try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist()}catch(e){}}
 
 async function loadTours(){const ts=await store.prefix("tour:");S.tours=new Map(ts.map(r=>[r.k.slice(5),r.v]));
@@ -461,16 +567,16 @@ async function loadTours(){const ts=await store.prefix("tour:");S.tours=new Map(
  if(want)await selectTour(want);else{S.tid=null;renderTour()}}
 async function seedOnce(){try{if(localStorage.getItem("tourapp-seeded"))return}catch(e){}
  try{const r=await fetch("seed.json");if(!r.ok)return;const j=await r.json();const t=j.tour,tid=t.id;
-  if(!(await store.prefix("tour:"+tid)).length){const {id,...rest}=t;await store.put("tour:"+tid,{...rest,ts:Date.now()});await store.put("set:"+tid,{people:t.people||0,budget:0});
-   for(const [pid,s] of Object.entries(j.stories||{}))await store.put("story:"+tid+":"+pid,s)}
+  if(!(await store.prefix("tour:"+tid)).length){const {id,...rest}=t;await store.put("tour:"+tid,{...rest,ts:Date.now()},{u:1});await store.put("set:"+tid,{people:t.people||0,budget:0},{u:1});
+   for(const [pid,s] of Object.entries(j.stories||{}))await store.put("story:"+tid+":"+pid,s,{u:1})}
   try{localStorage.setItem("tourapp-seeded","1")}catch(e){}}catch(e){}}
 
 (async()=>{
  const d=new Date();d.setDate(d.getDate()+7);$("#nStart").value=ymd(d);d.setDate(d.getDate()+4);$("#nEnd").value=ymd(d);
  fillSelects();resetForm();fillDocForm();resetDoc();renderAISettings();
  try{await store.open()}catch(e){$("#sync").textContent="এই ব্রাউজারে তথ্য রাখা যাচ্ছে না। Chrome-এ খুলুন, আর Incognito ব্যবহার করবেন না।";renderTour();route();return}
- await seedOnce();await loadTours();route();
- $("#sync").textContent="সব তথ্য এই ফোনেই নিরাপদে রাখা আছে"+(hasAI()?"":" · AI চালাতে “টুর” পাতার নিচে AI সেটিং-এ key বসান");
+ await seedOnce();await loadTours();await checkJoin();route();renderSyncUI();SY.start();
+ showSync();askPersist();
  if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
 })();
 })();

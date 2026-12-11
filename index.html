@@ -160,6 +160,34 @@ button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
   .kbox ol{margin:6px 0 0;padding-left:20px}.kbox a{color:var(--red);font-weight:600}
   .ok{color:#2e7d32;font-weight:600}
   </style>
+  <div class="card form" id="syCard">
+    <details id="syDet">
+      <summary>কম্পিউটার ও মোবাইলে সিঙ্ক <span class="note" id="syState"></span></summary>
+      <div id="syOff">
+        <p class="note" style="margin:0">সিঙ্ক চালু করলে এক ডিভাইসে কিছু লিখলে অন্য ডিভাইসেও কয়েক সেকেন্ডে চলে আসবে। তথ্য থাকবে আপনার নিজের Firebase-এ (Google-এর বিনামূল্যের পরিষেবা)।</p>
+        <div class="kbox"><b>একবারের কাজ — Firebase খোলা:</b><ol>
+          <li><a href="https://console.firebase.google.com" target="_blank" rel="noopener">console.firebase.google.com</a>-এ Google অ্যাকাউন্টে লগইন করে <b>Create a project</b> (নাম যেমন <code>tour-app</code>, Analytics বন্ধ রাখলেও চলবে)।</li>
+          <li>বাঁদিকের মেনু থেকে <b>Build → Firestore Database → Create database</b>। Location: <b>asia-south1 (Mumbai)</b>, তারপর <b>production mode</b>।</li>
+          <li>Firestore-এর <b>Rules</b> ট্যাবে আগের লেখা মুছে নিচের Rules পেস্ট করে <b>Publish</b> করুন। <button class="btn ghost small" id="syCopyRules" type="button">Rules কপি করুন</button></li>
+          <li>⚙ <b>Project settings → Your apps → Web (&lt;/&gt;)</b> চেপে একটা নাম দিয়ে Register করুন। যে <code>firebaseConfig = { … }</code> লেখাটা দেখাবে, পুরোটা কপি করে নিচের ঘরে পেস্ট করুন।</li>
+        </ol><pre id="syCfgHelp" style="white-space:pre-wrap;font-size:12px;background:var(--bg);padding:8px;border-radius:8px;margin:8px 0 0;overflow-x:auto"></pre></div>
+        <label for="syCfg">Firebase কনফিগ</label>
+        <textarea id="syCfg" spellcheck="false" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, authDomain: &quot;…&quot;, projectId: &quot;…&quot;, … };"></textarea>
+        <div class="btns"><button class="btn" id="syNew" type="button">প্রথম ডিভাইস: নতুন সিঙ্ক শুরু করুন</button></div>
+        <label for="syCode">অন্য ডিভাইসে আগেই সিঙ্ক চালু থাকলে, তার সিঙ্ক কোড লিখুন</label>
+        <input id="syCode" type="text" autocomplete="off" spellcheck="false" placeholder="যেমন: ABCD-EFGH-JKLM-NPQR-STUV-WXYZ">
+        <div class="btns"><button class="btn ghost" id="syJoin" type="button">কোড দিয়ে যুক্ত করুন</button></div>
+        <p class="note">সহজ উপায়: প্রথম ডিভাইসে সিঙ্ক চালু করে “লিংক কপি করুন” চাপুন, লিংকটা অন্য ডিভাইসে খুললেই যুক্ত হয়ে যাবে — কিছু টাইপ করতে হবে না।</p>
+      </div>
+      <div id="syOn" hidden>
+        <p style="margin:6px 0 0">সিঙ্ক কোড: <b id="syShow" style="letter-spacing:.05em"></b><br><span class="note">Firebase প্রজেক্ট: <span id="syProj"></span></span></p>
+        <p class="note" id="syStat" style="margin:6px 0 0"></p>
+        <label class="chk" style="border:0"><input type="checkbox" id="syWithAI" checked><span>লিংকের সঙ্গে AI key-ও পাঠাও (অন্য ডিভাইসে আবার বসাতে হবে না)</span></label>
+        <div class="btns"><button class="btn" id="syLink" type="button">অন্য ডিভাইসের জন্য লিংক কপি করুন</button><button class="btn ghost" id="syStop" type="button">এই ডিভাইসে সিঙ্ক বন্ধ</button></div>
+        <p class="note">সিঙ্ক কোড আর লিংক কাউকে দেবেন না — যার কাছে থাকবে, সে আপনার টুরের তথ্য দেখতে পারবে।</p>
+      </div>
+    </details>
+  </div>
   <div class="card form" id="aiCard">
     <details id="aiDet">
       <summary><span class="ai">AI</span>AI সেটিং <span class="note" id="aiState"></span></summary>
@@ -190,6 +218,7 @@ button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
 <style>
 .chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
 .chk:last-child{border:0}
+.form label.chk{display:flex;font-weight:400;font-size:15px}
 .chk input{width:22px;height:22px;accent-color:var(--red);margin-top:3px;flex:none}
 .chk.done span{text-decoration:line-through;color:var(--mute)}
 details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px}
