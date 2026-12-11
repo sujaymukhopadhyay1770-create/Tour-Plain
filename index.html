@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOUR App</title>
+<meta name="theme-color" content="#8c1c16">
+<meta name="description" content="TOUR App — AI দিয়ে টুরের প্ল্যান, দর্শনীয় স্থানের ইতিহাস, খরচের হিসাব আর ছবি">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Noto+Serif+Bengali:wght@600;700&display=swap">
+<style>
+/* VOICE: warm, devotional-travel feel but a practical tool — calm and clear on a phone.
+   IDEA: the red Bengali hisab-khata a traveller carries — plans, stories, accounts, photos.
+   PICTURE: a temple shikhara at dawn over a river, then live totals for the current tour.
+   COLOUR and TYPE: sindoor red ledger, marigold accent, river indigo; Noto Serif Bengali + Hind Siliguri.
+   LAYOUT: one 760px column, fixed bottom tab bar, cards as ledger pages, sheets for place stories. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#130d0c);--ink:light-dark(#22160f,#f6ece6);--mute:light-dark(#6d5a50,#c2aea4);
+--red:light-dark(#b3261e,#e0574c);--redd:light-dark(#8c1c16,#5e130e);--gold:light-dark(#f2a400,#f6b938);
+--ind:light-dark(#1d3b6f,#8fb0ea);--card:light-dark(#fff,#1d1513);--line:light-dark(#eadfd8,#3a2b27);--soft:light-dark(#fbf1ec,#261b18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hind Siliguri","Noto Sans Bengali",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+h1,h2,h3{font-family:"Noto Serif Bengali",serif;line-height:1.2;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.tick{position:sticky;top:0;z-index:25;background:#2a0b08;color:#ffe4b0;overflow:hidden;white-space:nowrap;font-size:14px;font-weight:600;height:34px;display:flex;align-items:center;border-bottom:2px solid var(--gold)}
+.tick a{color:inherit;text-decoration:none;display:block;width:100%;overflow:hidden}
+.tick .run{display:inline-flex;animation:tk var(--dur,30s) linear infinite;padding-left:0}
+.tick .run span{padding-right:48px}
+.tick b{color:#fff}
+@keyframes tk{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.tick .run{animation:none}.tick .run span+span{display:none}}
+</style>
+<div class="tick" role="status" aria-label="দৈনিক খরচ"><a href="#expense"><div class="run" id="tickRun"><span id="tickA">দৈনিক খরচ লোড হচ্ছে…</span><span aria-hidden="true" id="tickB">দৈনিক খরচ লোড হচ্ছে…</span></div></a></div>
+
+<style>
+.hero{background:var(--redd);color:#fff6ee;position:relative;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;padding-top:18px}
+.brand{font-family:"Noto Serif Bengali",serif;font-weight:700;font-size:15px;letter-spacing:.04em;color:var(--gold);margin:0 0 6px}
+.hero h1{font-size:clamp(24px,6vw,36px)}
+.hero .sub{opacity:.9;margin:6px 0 14px;font-size:15px}
+.hero svg{width:100%;height:auto;display:block}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--red);color:#fff}
+.stats div{padding:12px 8px;text-align:center;border-right:1px solid rgba(255,255,255,.2)}
+.stats div:last-child{border:0}
+.stats b{display:block;font-size:clamp(18px,5vw,24px);font-family:"Noto Serif Bengali",serif;white-space:nowrap}
+.stats span{font-size:13px;opacity:.9}
+.sync{font-size:13px;color:var(--mute);padding:8px 0 0;margin:0}
+@media(max-width:600px){.hero .wrap{grid-template-columns:1fr}.hero svg{margin-top:-6px}}
+</style>
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <p class="brand">TOUR App</p>
+      <h1 id="hTitle">আপনার ভ্রমণসঙ্গী</h1>
+      <p class="sub" id="hSub">AI দিয়ে টুরের প্ল্যান, জায়গার ইতিহাস, খরচের হিসাব আর ছবি — সব এক জায়গায়</p>
+    </div>
+    <svg viewBox="0 0 360 150" role="img" aria-label="ভোরের আলোয় নদীর ধারে মন্দিরের শিখর">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8c1c16"/><stop offset="1" stop-color="#f2a400"/></linearGradient>
+        <linearGradient id="riv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4f8c"/><stop offset="1" stop-color="#132a52"/></linearGradient>
+        <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5a1712"/><stop offset=".6" stop-color="#7a221a"/><stop offset="1" stop-color="#a8402c"/></linearGradient>
+      </defs>
+      <rect width="360" height="150" fill="url(#sky)"/>
+      <circle cx="268" cy="92" r="30" fill="#ffd36b" opacity=".95"/>
+      <circle cx="268" cy="92" r="44" fill="#ffd36b" opacity=".18"/>
+      <path d="M0 108 Q60 96 120 104 T240 100 T360 104 V150 H0Z" fill="#6b1a14" opacity=".55"/>
+      <g fill="url(#stone)">
+        <path d="M150 112 V78 Q150 60 166 44 Q172 26 176 14 Q180 26 186 44 Q202 60 202 78 V112Z"/>
+        <path d="M120 112 V90 Q120 80 130 72 Q134 62 137 56 Q140 62 144 72 Q154 80 154 90 V112Z"/>
+        <path d="M198 112 V92 Q198 84 206 78 Q209 70 212 64 Q215 70 218 78 Q226 84 226 92 V112Z"/>
+        <rect x="104" y="104" width="140" height="10"/>
+      </g>
+      <g stroke="#ffd36b" stroke-width="1" opacity=".55" fill="none">
+        <path d="M166 44 Q176 50 186 44"/><path d="M158 62 Q176 70 194 62"/><path d="M154 82 Q176 90 198 82"/>
+      </g>
+      <line x1="176" y1="14" x2="176" y2="0" stroke="#3a0f0b" stroke-width="1.5"/>
+      <path d="M176 1 L196 6 L176 11Z" fill="#f2a400"/>
+      <rect x="0" y="114" width="360" height="36" fill="url(#riv)"/>
+      <g stroke="#ffd36b" stroke-width="1.4" stroke-linecap="round" opacity=".7">
+        <line x1="240" y1="122" x2="296" y2="122"/><line x1="252" y1="130" x2="284" y2="130"/><line x1="260" y1="138" x2="276" y2="138"/>
+        <line x1="30" y1="128" x2="70" y2="128" opacity=".4"/><line x1="110" y1="140" x2="150" y2="140" opacity=".4"/>
+      </g>
+      <g fill="#ffb347"><circle cx="150" cy="134" r="2.2"/><circle cx="196" cy="128" r="2.2"/><circle cx="214" cy="140" r="2.2"/></g>
+    </svg>
+  </div>
+  <div class="stats">
+    <div><b id="stTotal">₹০</b><span>মোট খরচ</span></div>
+    <div><b id="stSeen">০/০</b><span>দেখা হয়েছে</span></div>
+    <div><b id="stPhotos">০</b><span>ছবি</span></div>
+  </div>
+</header>
+<div class="wrap"><p class="sync" id="sync">লোড হচ্ছে…</p></div>
+
+<style>
+.view{display:none;padding:10px 0 24px}.view.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.h2{font-size:22px;margin:14px 0 4px}
+.note{color:var(--mute);font-size:14px}
+.empty{text-align:center;color:var(--mute);padding:20px 8px}
+.form label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+.form input,.form select,.form textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);font-size:16px}
+.form textarea{min-height:84px;resize:vertical}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.btn{min-height:46px;border-radius:12px;border:0;background:var(--red);color:#fff;font-weight:600;padding:0 18px;font-size:16px}
+.btn.ghost{background:transparent;color:var(--red);border:1px solid var(--red)}
+.btn.small{min-height:40px;padding:0 12px;font-size:14px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.btns .btn{flex:1 1 140px}
+.ai{display:inline-block;background:var(--ind);color:#fff;border-radius:6px;font-size:12px;padding:0 6px;margin-right:6px;vertical-align:2px;font-weight:600}
+.prog{margin-top:12px;padding:12px;border-radius:10px;background:var(--soft);font-size:15px;display:none}
+.prog.on{display:block}
+.dots::after{content:"";animation:d 1.2s steps(4) infinite}
+@keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.tcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+.tcard.cur{border:2px solid var(--red)}
+.tcard .n{font-family:"Noto Serif Bengali",serif;font-weight:700;font-size:18px;line-height:1.3}
+.tcard .m{color:var(--mute);font-size:14px}
+.pill{display:inline-block;font-size:12px;border-radius:99px;padding:0 8px;margin-left:6px;background:var(--gold);color:#3a2400;font-family:"Hind Siliguri",sans-serif;vertical-align:3px}
+.tacts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+</style>
+<main class="wrap">
+<section class="view" id="v-tours">
+  <h2 class="h2">আমার টুর</h2>
+  <div id="tourList"><p class="empty">লোড হচ্ছে…</p></div>
+
+  <div class="card form" id="newTour">
+    <h3 style="font-size:20px"><span class="ai">AI</span>নতুন টুরের প্ল্যান বানান</h3>
+    <p class="note" style="margin:4px 0 0">কোথা থেকে, কোথায় কোথায় আর কবে যাবেন লিখুন। AI দিনে দিনে পুরো প্রোগ্রাম আর দর্শনীয় স্থানের তালিকা বানিয়ে দেবে।</p>
+    <label for="nFrom">কোথা থেকে যাত্রা শুরু</label>
+    <input id="nFrom" type="text" placeholder="যেমন: দুর্গাপুর">
+    <label for="nTo">কোথায় কোথায় যেতে চান</label>
+    <textarea id="nTo" placeholder="যেমন: পুরী, কোনার্ক, চিল্কা — অথবা শুধু “দার্জিলিং ও সিকিম”"></textarea>
+    <div class="g2">
+      <div><label for="nStart">যাত্রার শুরু</label><input id="nStart" type="date"></div>
+      <div><label for="nEnd">ফেরার দিন</label><input id="nEnd" type="date"></div>
+    </div>
+    <label for="nPeople">কতজন যাচ্ছেন</label>
+    <input id="nPeople" type="number" inputmode="numeric" min="1" value="2">
+    <label for="nNote">বিশেষ কিছু (ঐচ্ছিক)</label>
+    <textarea id="nNote" placeholder="যেমন: ফেরার ফ্লাইট বুক করা আছে সকাল ১০টায়; বয়স্ক মানুষ আছেন; ট্রেনে যাব; মন্দির বেশি দেখতে চাই"></textarea>
+    <div class="btns"><button class="btn" id="nGo" type="button">AI দিয়ে প্ল্যান বানান</button><button class="btn ghost" id="nStop" type="button" hidden>থামান</button></div>
+    <div class="prog" id="nProg" role="status"></div>
+  </div>
+
+  <style>
+  .kbox{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+  .kbox ol{margin:6px 0 0;padding-left:20px}.kbox a{color:var(--red);font-weight:600}
+  .ok{color:#2e7d32;font-weight:600}
+  </style>
+  <div class="card form" id="aiCard">
+    <details id="aiDet">
+      <summary><span class="ai">AI</span>AI সেটিং <span class="note" id="aiState"></span></summary>
+      <label for="kProv">কোন AI ব্যবহার করবেন</label>
+      <select id="kProv">
+        <option value="gemini">Google Gemini (বিনামূল্যে key পাওয়া যায়)</option>
+        <option value="claude">Anthropic Claude (key-এর জন্য টাকা লাগে)</option>
+      </select>
+      <label for="kKey">API key</label>
+      <input id="kKey" type="password" autocomplete="off" spellcheck="false" placeholder="এখানে key পেস্ট করুন">
+      <label for="kModel">মডেলের নাম (সাধারণত বদলানোর দরকার নেই)</label>
+      <input id="kModel" type="text" autocomplete="off" spellcheck="false">
+      <div class="btns"><button class="btn" id="kSave" type="button">সেভ করুন</button><button class="btn ghost" id="kTest" type="button">পরীক্ষা করুন</button></div>
+      <div class="kbox" id="kHelp"></div>
+      <p class="note">key শুধু এই ফোনেই থাকে, অন্য কোথাও পাঠানো হয় না — শুধু AI-কে প্রশ্ন করার সময় সরাসরি Google বা Anthropic-এর কাছে যায়।</p>
+    </details>
+  </div>
+  <div class="card form">
+    <details>
+      <summary>ব্যাকআপ ও ফেরত আনা</summary>
+      <p class="note" style="margin:0">সব টুর, প্ল্যান, ইতিহাস আর খরচ এই ফোনেই থাকে। ফোন বদলানোর আগে ব্যাকআপ ফাইল নামিয়ে রাখুন, নতুন ফোনে সেই ফাইল থেকে ফেরত আনুন। (টিকিটও ব্যাকআপে যায়; শুধু ভ্রমণের ছবি যায় না — সেগুলো ফোনের গ্যালারিতেও থাকে।)</p>
+      <div class="btns"><button class="btn" id="bExp" type="button">ব্যাকআপ নামান</button>
+        <label class="btn ghost filebtn" style="color:var(--red)!important">ব্যাকআপ থেকে ফেরত আনুন<input id="bImp" type="file" accept="application/json,.json"></label></div>
+    </details>
+  </div>
+</section>
+
+<style>
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px dashed var(--line)}
+.chk:last-child{border:0}
+.chk input{width:22px;height:22px;accent-color:var(--red);margin-top:3px;flex:none}
+.chk.done span{text-decoration:line-through;color:var(--mute)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;gap:8px}
+.day{border-left:4px solid var(--red);padding:0 0 0 14px;margin:22px 0}
+.day.today{border-color:var(--gold)}
+.day h3{font-size:20px}
+.day .city{color:var(--ind);font-weight:600;font-size:15px}
+.tag{display:inline-block;background:var(--gold);color:#3a2400;font-size:13px;border-radius:99px;padding:0 10px;margin-left:6px;font-family:"Hind Siliguri",sans-serif}
+.stop{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.stop:last-child{border:0}
+.stop .t{color:var(--red);font-weight:600;font-size:14px;line-height:1.4;padding-top:3px}
+.stop .n{font-weight:600}
+.stop .d{color:var(--mute);font-size:14px}
+.plink{all:unset;cursor:pointer;display:block;border-radius:10px;padding:2px 0}
+.plink .n{color:var(--ink);text-decoration:underline;text-decoration-color:var(--gold);text-decoration-thickness:2px;text-underline-offset:4px}
+.plink .more{color:var(--red);font-size:14px;font-weight:600}
+.seen{color:#2e7d32;font-size:13px;font-weight:600;margin-left:6px}
+</style>
+<section class="view" id="v-program">
+  <div class="card" id="prepCard">
+    <details id="prep">
+      <summary>যাত্রার আগে যা যা করে রাখবেন <span class="note" id="prepCount"></span></summary>
+      <div id="checklist"></div>
+    </details>
+  </div>
+  <div id="days"></div>
+  <div class="card form" id="editCard">
+    <h3 style="font-size:19px"><span class="ai">AI</span>প্ল্যানে কিছু বদলাতে চান?</h3>
+    <label for="eAsk" class="note" style="font-weight:400">যা বদলাতে চান লিখুন — AI পুরো প্ল্যান সেইমতো সাজিয়ে দেবে।</label>
+    <textarea id="eAsk" placeholder="যেমন: ২৫ তারিখ বিকেলে একটু বিশ্রাম রাখো; চিন্তামন গণেশ মন্দিরও যোগ করো"></textarea>
+    <div class="btns"><button class="btn" id="eGo" type="button">প্ল্যান বদলান</button><button class="btn ghost" id="eStop" type="button" hidden>থামান</button></div>
+    <div class="prog" id="eProg" role="status"></div>
+  </div>
+</section>
+
+<style>
+.plist{display:grid;gap:10px}
+.pcard{all:unset;cursor:pointer;display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.pcard:focus-visible{outline:3px solid var(--gold)}
+.pic{width:56px;height:56px;border-radius:12px;background:var(--soft);display:grid;place-items:center;overflow:hidden;color:var(--red);font-family:"Noto Serif Bengali",serif;font-size:22px}
+.pic img{width:100%;height:100%;object-fit:cover}
+.pcard .n{font-weight:600;line-height:1.35}
+.pcard .c{color:var(--mute);font-size:13px}
+.city-h{font-size:16px;color:var(--ind);margin:18px 0 8px;font-family:"Hind Siliguri",sans-serif;font-weight:600}
+</style>
+<section class="view" id="v-places">
+  <h2 class="h2">দর্শনীয় স্থান ও তার ইতিহাস</h2>
+  <p class="note">যে কোনো জায়গায় ট্যাপ করুন — বাংলায় ইতিহাস, কী দেখবেন আর দরকারি টিপস পাবেন। ইতিহাস লেখা না থাকলে AI লিখে দেবে।</p>
+  <div id="placeList"></div>
+  <div class="card form">
+    <h3 style="font-size:19px"><span class="ai">AI</span>অন্য কোনো জায়গা যোগ করুন</h3>
+    <div class="g2">
+      <div><label for="aName">জায়গার নাম</label><input id="aName" type="text" placeholder="যেমন: চিন্তামন গণেশ মন্দির"></div>
+      <div><label for="aCity">কোন শহরে</label><input id="aCity" type="text" placeholder="যেমন: উজ্জয়িনী"></div>
+    </div>
+    <div class="btns"><button class="btn" id="aGo" type="button">যোগ করে ইতিহাস লিখুন</button></div>
+  </div>
+</section>
+
+<style>
+.kinds{display:flex;flex-wrap:wrap;gap:8px}
+.kinds button{min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:4px 14px;font-size:15px}
+.kinds button[aria-pressed=true]{background:var(--ind);color:#fff;border-color:var(--ind)}
+.dcard{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--ind);border-radius:14px;padding:14px;margin:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.dcard.today{border-left-color:var(--gold)}
+.dcard .k{font-size:13px;color:var(--ind);font-weight:600}
+.dcard .n{font-weight:600;font-size:17px;line-height:1.35}
+.dcard .m{color:var(--mute);font-size:14px}
+.pnr{display:inline-flex;align-items:center;gap:8px;background:var(--soft);border-radius:8px;padding:2px 4px 2px 10px;margin-top:6px;font-weight:600;letter-spacing:.03em}
+.pnr button{min-height:34px;border:0;background:transparent;color:var(--red);font-weight:600;padding:0 8px}
+.dthumb{all:unset;cursor:pointer;width:72px;height:72px;border-radius:10px;overflow:hidden;background:var(--soft);display:grid;place-items:center;font-size:13px;font-weight:700;color:var(--red);text-align:center}
+.dthumb img{width:100%;height:100%;object-fit:cover}
+.dacts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.fname{font-size:14px;color:var(--mute);margin-top:6px;overflow-wrap:anywhere}
+.dv{position:fixed;inset:0;z-index:55;background:#0b0605;display:none;flex-direction:column}
+.dv.on{display:flex}
+.dv .sc{flex:1;overflow:auto;display:grid;place-items:center;min-height:0;touch-action:pan-x pan-y pinch-zoom}
+.dv img{max-width:100%;max-height:100%;object-fit:contain;background:#fff}
+.dv.zoom img{max-width:none;max-height:none;width:220%}
+.dv .bar2{display:flex;gap:8px;justify-content:space-between;align-items:center;color:#fff;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.dv .bar2 button{min-height:44px;border-radius:99px;border:1px solid #5a4a46;background:#1f1513;color:#fff;padding:0 16px}
+.dayt{display:block;margin-top:8px;font-size:14px;color:var(--ind);font-weight:600;text-decoration:none}
+</style>
+<section class="view" id="v-docs">
+  <h2 class="h2">টিকিট ও কাগজপত্র</h2>
+  <p class="note">ট্রেন, ফ্লাইট, বাসের টিকিট, হোটেল বুকিং, পূজা বা দর্শনের পাস — সব এখানে রাখুন। ইন্টারনেট না থাকলেও খোলা যাবে।</p>
+  <div id="docList"></div>
+  <div class="card form" id="dForm">
+    <h3 id="dTitle" style="font-size:19px">নতুন টিকিট / কাগজ যোগ করুন</h3>
+    <label>কী ধরনের</label>
+    <div class="kinds" id="dKinds"></div>
+    <label for="dName">নাম</label>
+    <input id="dName" type="text" placeholder="যেমন: দুর্গাপুর → প্রয়াগরাজ, পূর্বা এক্সপ্রেস">
+    <div class="g2">
+      <div><label for="dDay">কোন দিনের</label><select id="dDay"></select></div>
+      <div><label for="dPnr">PNR / বুকিং নম্বর</label><input id="dPnr" type="text" inputmode="text" autocomplete="off" placeholder="যেমন: 4523187690"></div>
+    </div>
+    <label for="dNote">অন্য তথ্য (কোচ, সিট, সময়…)</label>
+    <input id="dNote" type="text" placeholder="যেমন: B2 কোচ, সিট ৩৪-৩৫, ছাড়বে রাত ৯:১০">
+    <label>টিকিটের ছবি বা PDF</label>
+    <label class="btn ghost filebtn" style="color:var(--red)!important">ফাইল / ছবি বেছে নিন<input id="dFile" type="file" accept="image/*,application/pdf"></label>
+    <div class="fname" id="dFname">কোনো ফাইল বাছা হয়নি (ফাইল ছাড়াও শুধু PNR লিখে রাখতে পারেন)</div>
+    <div class="btns"><button class="btn" id="dSave" type="button">সেভ করুন</button>
+      <button class="btn ghost" id="dCancel" type="button" hidden>বাতিল</button>
+      <button class="btn ghost" id="dDel" type="button" hidden>মুছে ফেলুন</button></div>
+    <p class="note" style="margin:10px 0 0">টিপ: IRCTC বা এয়ারলাইনের SMS / টিকিটের স্ক্রিনশট রাখলে অ্যাপের ভেতরেই বড় করে দেখা যায়।</p>
+  </div>
+</section>
+
+<style>
+.total{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.total b{font-family:"Noto Serif Bengali",serif;font-size:clamp(32px,9vw,46px);color:var(--red);line-height:1.05;white-space:nowrap}
+.bar{height:10px;background:var(--soft);border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.bar i{display:block;height:100%;background:var(--red);border-radius:99px}
+.bar.over i{background:#c62828}
+.rows .r{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.rows .r .bar{margin:0}
+.rows .r b{white-space:nowrap;text-align:right;font-weight:600}
+.amt{font-size:24px!important;font-weight:600}
+.cats{display:flex;flex-wrap:wrap;gap:8px}
+.cats button{min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:4px 14px;font-size:15px}
+.cats button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.erow{all:unset;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);width:100%}
+.erow .n{font-weight:600}
+.erow .m{color:var(--mute);font-size:13px}
+.erow b{white-space:nowrap;align-self:center}
+.dayh{font-weight:600;color:var(--ind);margin:16px 0 0;display:flex;justify-content:space-between;gap:8px}
+</style>
+<section class="view" id="v-expense">
+  <div class="card">
+    <div class="total"><div><span class="note">মোট খরচ</span><br><b id="exTotal">₹০</b></div>
+      <div class="note" id="perHead" style="text-align:right"></div></div>
+    <div id="budgetBox"></div>
+    <div class="g2 form" style="margin-top:8px">
+      <div><label for="sPeople">কতজন যাচ্ছেন</label><input id="sPeople" type="number" inputmode="numeric" min="1" step="1"></div>
+      <div><label for="sBudget">বাজেট (₹)</label><input id="sBudget" type="number" inputmode="numeric" min="0" step="100" placeholder="যেমন ৪০০০০"></div>
+    </div>
+  </div>
+  <div class="card form" id="exForm">
+    <h3 id="formTitle" style="font-size:19px">নতুন খরচ লিখুন</h3>
+    <label for="fAmt">টাকার পরিমাণ (₹)</label>
+    <input id="fAmt" class="amt" type="number" inputmode="decimal" min="0" step="any" placeholder="০">
+    <label>কী বাবদ</label>
+    <div class="cats" id="fCats"></div>
+    <div class="g2">
+      <div><label for="fDay">কোন দিন</label><select id="fDay"></select></div>
+      <div><label for="fPlace">কোথায় (ঐচ্ছিক)</label><select id="fPlace"></select></div>
+    </div>
+    <label for="fNote">বিবরণ</label>
+    <input id="fNote" type="text" placeholder="যেমন: হোটেল ২ রাত">
+    <div class="btns"><button class="btn" id="fSave" type="button">খরচ যোগ করুন</button>
+      <button class="btn ghost" id="fCancel" type="button" hidden>বাতিল</button>
+      <button class="btn ghost" id="fDel" type="button" hidden>মুছে ফেলুন</button></div>
+  </div>
+  <div class="card"><h3 style="font-size:19px">কী বাবদ কত</h3><div class="rows" id="byCat"></div></div>
+  <div class="card"><h3 style="font-size:19px">দিন অনুযায়ী</h3><div class="rows" id="byDay"></div></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h3 style="font-size:19px">সব খরচের তালিকা</h3>
+    <button class="btn ghost small" id="copySum" type="button">হিসাব কপি করুন</button></div>
+    <p class="note" style="margin:4px 0 0">কোনো খরচ বদলাতে বা মুছতে তার উপর ট্যাপ করুন।</p>
+    <div id="exList"></div></div>
+</section>
+
+<style>
+.pfilter{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scroll-snap-type:x mandatory}
+.pfilter button{flex:none;min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:4px 14px;font-size:14px;scroll-snap-align:start}
+.pfilter button[aria-pressed=true]{background:var(--ind);color:#fff;border-color:var(--ind)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.grid button{all:unset;cursor:pointer;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--soft)}
+.grid button:focus-visible{outline:3px solid var(--gold)}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.upl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
+.filebtn{position:relative;overflow:hidden;display:grid;place-items:center;margin:0!important;color:#fff!important}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+</style>
+<section class="view" id="v-photos">
+  <h2 class="h2">ভ্রমণের ছবি</h2>
+  <div class="card form" id="photoAdd">
+    <div class="upl">
+      <div><label for="phPlace">কোন জায়গার ছবি</label><select id="phPlace"></select></div>
+      <label class="btn filebtn">ছবি যোগ করুন<input id="phFile" type="file" accept="image/*" multiple></label>
+    </div>
+    <p class="note" id="phMsg" style="margin:8px 0 0">একসঙ্গে অনেকগুলো ছবি বেছে নিতে পারেন। ছবি একটু ছোট করে সাজিয়ে রাখা হবে।</p>
+  </div>
+  <div class="pfilter" id="phFilter"></div>
+  <div class="grid" id="phGrid"></div>
+</section>
+</main>
+
+<style>
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:20}
+.tabs a{display:grid;place-items:center;gap:2px;min-height:62px;color:var(--mute);text-decoration:none;font-size:11.5px;font-weight:600;text-align:center;line-height:1.2}
+.tabs a svg{width:23px;height:23px}
+.tabs a[aria-current=page]{color:var(--red)}
+.ov{position:fixed;inset:0;background:rgba(20,8,6,.55);z-index:40;display:none}
+.ov.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:92vh;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;z-index:41;transform:translateY(105%);transition:transform .28s ease;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.sheet.on{transform:none}
+.sheet .in{max-width:760px;margin:0 auto;padding:0 18px}
+.sheet .top{position:sticky;top:0;background:var(--bg);padding:12px 0 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:1px solid var(--line);z-index:1}
+.x{min-width:44px;min-height:44px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:22px;line-height:1}
+.sheet h2{font-size:clamp(22px,6vw,30px)}
+.sheet .loc{color:var(--ind);font-weight:600;font-size:14px;margin-top:4px}
+.sheet .story p{margin:12px 0;font-size:17px}
+.sheet h3{font-size:18px;margin:18px 0 6px;color:var(--red)}
+.sheet ul{padding-left:20px;margin:6px 0}.sheet li{margin:4px 0}
+.toggle{display:flex;align-items:center;gap:10px;min-height:48px;border:1px solid var(--line);border-radius:12px;padding:6px 14px;margin:14px 0;width:100%;background:var(--card);font-weight:600}
+.toggle[aria-pressed=true]{background:#e8f5e9;color:#1b5e20;border-color:#a5d6a7}
+.lb{position:fixed;inset:0;z-index:50;background:#0b0605;display:none;flex-direction:column}
+.lb.on{display:flex}
+.lb .img{flex:1;display:grid;place-items:center;min-height:0;padding:8px}
+.lb img{max-width:100%;max-height:100%;object-fit:contain}
+.lb .bar2{display:flex;gap:8px;justify-content:space-between;align-items:center;color:#fff;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.lb .bar2 button{min-width:44px;min-height:44px;border-radius:99px;border:1px solid #5a4a46;background:#1f1513;color:#fff;padding:0 14px}
+.dlg{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;background:var(--card);border-radius:16px;padding:20px;width:min(92vw,380px);display:none;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.dlg.on{display:block}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-size:14px;z-index:70;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+</style>
+<nav class="tabs" aria-label="বিভাগ">
+  <a href="#tours" data-v="tours"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h18v12H3z"/><path d="M8 7V5h8v2"/></svg>টুর</a>
+  <a href="#program" data-v="program"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>প্রোগ্রাম</a>
+  <a href="#places" data-v="places"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 6v3H9V8z"/><path d="M6 21v-7l6-3 6 3v7z"/><path d="M10 21v-4h4v4"/></svg>স্থান</a>
+  <a href="#docs" data-v="docs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8a2 2 0 0 0 0 4v5h18v-5a2 2 0 0 1 0-4V5H3z"/><path d="M14 5v14" stroke-dasharray="2 2"/></svg>টিকিট</a>
+  <a href="#expense" data-v="expense"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4h11M7 9h11M7 4c4 0 5 5 0 5l8 11"/></svg>খরচ</a>
+  <a href="#photos" data-v="photos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l2-3h4l2 3"/></svg>ছবি</a>
+</nav>
+<div class="ov" id="ov"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shTitle"><div class="in" id="shIn"></div></div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="ছবি">
+  <div class="img"><img id="lbImg" alt=""></div>
+  <div class="bar2"><button id="lbPrev" type="button" aria-label="আগের ছবি">‹</button>
+    <div style="text-align:center;font-size:14px;min-width:0" id="lbCap"></div>
+    <button id="lbNext" type="button" aria-label="পরের ছবি">›</button></div>
+  <div class="bar2" style="padding-top:0"><button id="lbDel" type="button">মুছুন</button><button id="lbClose" type="button">বন্ধ করুন</button></div>
+</div>
+<div class="dv" id="dv" role="dialog" aria-modal="true" aria-label="টিকিট">
+  <div class="sc" id="dvSc"><img id="dvImg" alt=""></div>
+  <div class="bar2"><div id="dvCap" style="font-size:14px;min-width:0"></div><div style="display:flex;gap:8px"><button id="dvZoom" type="button">বড় করুন</button><button id="dvClose" type="button">বন্ধ</button></div></div>
+</div>
+<div class="dlg" id="dlg" role="alertdialog" aria-modal="true"><p id="dlgMsg" style="margin:0 0 14px;font-size:17px"></p>
+  <div class="btns" style="margin:0"><button class="btn" id="dlgYes" type="button">হ্যাঁ</button><button class="btn ghost" id="dlgNo" type="button">না</button></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
